@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>AI Learning</title>
+</head>
+
+<body>
+
+<h1>Bài học</h1>
+
+<!-- Progress -->
+<div style="width:100%; background:#ddd;">
+  <div id="progress" style="width:0%; background:green; color:white; text-align:center;">
+    0%
+  </div>
+</div>
+
+<div id="app"></div>
+
+<script>
+let currentId = parseInt(localStorage.getItem("currentId")) || 1;
+let totalLessons = 10;
+
+let mode = "learn";   // learn | practice
+let passed = false;
+let currentLesson = null;
+
+// ===== PROGRESS =====
+function updateProgress(id) {
+  const percent = Math.floor((id / totalLessons) * 100);
+  const bar = document.getElementById("progress");
+
+  bar.style.width = percent + "%";
+  bar.innerText = percent + "%";
+}
+
+// ===== NORMALIZE =====
+function normalize(code) {
+  return code
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/["']/g, "");
+}
+
+// ===== RENDER =====
+function render(l) {
+  if (!l) {
+    document.getElementById("app").innerHTML = "Hết bài rồi";
+    return;
+  }
+
+  currentLesson = l;
+  currentId = l.id;
+  localStorage.setItem("currentId", currentId);
+
+  updateProgress(currentId);
+
+  const app = document.getElementById("app");
+
+  // ===== HỌC =====
+  if (mode === "learn") {
+  app.innerHTML = `
+    <p style="color:gray">📚 Chủ đề: ${l.title}</p>
+
+    <button onclick="prevLesson()">← Bài trước</button>
+    <button onclick="nextLesson()">Bài tiếp →</button>
+
+    <h2>📖 ${l.title}</h2>
+
+    <h3>📘 Giải thích</h3>
+    <p>${l.explanation}</p>
+
+    <h3>💻 Ví dụ</h3>
+    <pre>${l.example || ""}</pre>
+
+    <p style="color:gray"><i>${l.note || ""}</i></p>
+
+    <br>
+    <button onclick="startPractice()">Bắt đầu luyện →</button>
+  `;
+}
+
+  // ===== LUYỆN =====
+  else {
+    app.innerHTML = `
+      <p style="color:gray">📚 Chủ đề: ${l.title}</p>
+
+      <button onclick="backToLearn()">← Xem lại bài học</button>
+
+      <h2>${l.title}</h2>
+
+      <p><b>Bài tập:</b> ${l.task}</p>
+
+      <textarea id="userCode" rows="6" cols="60"></textarea><br><br>
+
+      <button onclick="checkCode()">Kiểm tra</button>
+
+      <p id="result">
+  ${localStorage.getItem("lesson_" + currentId) ? "✅ Đã hoàn thành trước đó" : ""}
+</p>
+
+      <br><br>
+      <button onclick="prevLesson()">← Bài trước</button>
+      <button onclick="nextLesson()">Bài tiếp →</button>
+    `;
+  }
+}
+
+// ===== MODE =====
+function startPractice() {
+  mode = "practice";
+  passed = false;
+  loadCurrent();
+}
+
+function backToLearn() {
+  mode = "learn";
+  loadCurrent();
+}
+
+// ===== LOAD =====
+function load() {
+  mode = "learn";
+
+  fetch("/lesson/" + currentId)
+    .then(res => res.json())
+    .then(render)
+    .catch(err => console.log(err));
+}
+
+function loadCurrent() {
+  fetch("/lesson/" + currentId)
+    .then(res => res.json())
+    .then(render);
+}
+
+// ===== NEXT =====
+function nextLesson() {
+
+  const isDone = localStorage.getItem("lesson_" + currentId);
+
+  if (!passed && !isDone) {
+    alert("❌ Làm đúng đã rồi mới qua bài!");
+    return;
+  }
+
+  mode = "learn";
+  passed = false;
+
+  fetch("/next/" + currentId)
+    .then(res => res.json())
+    .then(render);
+}
+
+// ===== BACK =====
+function prevLesson() {
+  if (currentId <= 1) {
+    alert("Đang ở bài đầu!");
+    return;
+  }
+
+  mode = "learn";
+  passed = false;
+
+  fetch("/lesson/" + (currentId - 1))
+    .then(res => res.json())
+    .then(render);
+}
+
+// ===== CHECK =====
+function checkCode() {
+  const userCode = document.getElementById("userCode").value;
+  const code = normalize(userCode);
+
+  const rules = currentLesson.rule.split(";");
+
+  let errors = [];
+
+  rules.forEach(r => {
+    const cleanRule = normalize(r);
+
+    if (!code.includes(cleanRule)) {
+      errors.push("❌ Thiếu: " + r);
+    }
+  });
+
+  const result = document.getElementById("result");
+
+  if (errors.length === 0) {
+    result.innerHTML = "✅ Đúng rồi! Qua bài thôi 🚀";
+    passed = true;
+
+    // 👉 lưu trạng thái
+    localStorage.setItem("lesson_" + currentId, "done");
+
+  } else {
+    result.innerHTML = errors.join("<br>");
+    passed = false;
+  }
+}
+
+// ===== INIT =====
+load();
+</script>
+
+</body>
+</html>
